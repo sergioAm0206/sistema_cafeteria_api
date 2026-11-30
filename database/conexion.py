@@ -1,17 +1,20 @@
 
 import os
+from pathlib import Path
+
 import pymysql
 from dotenv import load_dotenv
 
-# Carga las variables de entorno del archivo .env.
+# Cargar variables de entorno locales.
 load_dotenv()
 
+# Ubicación del certificado CA.
+RUTA_CERTIFICADO = Path(__file__).resolve().parent.parent / "certificados" / "ca.pem"
 
-# Clase encargada de gestionar la conexión con la base de datos.
+
 class Conexion:
 
     def conectar(self):
-        # Establece la conexión utilizando los datos de configuración.
         return pymysql.connect(
             host=os.getenv("DB_HOST"),
             port=int(os.getenv("DB_PORT", "3306")),
@@ -19,9 +22,8 @@ class Conexion:
             password=os.getenv("DB_PASSWORD"),
             database=os.getenv("DB_NAME"),
             ssl={
-                "ca": os.getenv("DB_SSL_CA"),
+                "ca": str(RUTA_CERTIFICADO),
                 "check_hostname": True
             },
-            # Permite acceder a los resultados mediante el nombre de cada columna.
             cursorclass=pymysql.cursors.DictCursor
         )
