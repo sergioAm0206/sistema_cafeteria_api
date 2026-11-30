@@ -49,17 +49,26 @@ class ServicioProducto:
         try:
             with conexion.cursor() as cursor:
                 cursor.execute("""
-                    SELECT DISTINCT categoria
-                    FROM productos
-                    ORDER BY categoria ASC
+                    SELECT nombre
+                    FROM categorias
+                    WHERE activa = TRUE
+                    ORDER BY nombre ASC
                 """)
 
                 resultados = cursor.fetchall()
 
-                return [fila["categoria"] for fila in resultados]
+                return [fila["nombre"] for fila in resultados]
 
         finally:
             conexion.close()
+
+    # Registrar una nueva categoría si todavía no existe.
+    def registrar_categoria(self, cursor, categoria):
+        cursor.execute("""
+            INSERT INTO categorias (nombre)
+            VALUES (%s)
+            ON DUPLICATE KEY UPDATE activa = TRUE
+        """, (categoria,))
 
     # Registrar un nuevo producto.
     def registrar_producto(self, datos):
@@ -67,6 +76,12 @@ class ServicioProducto:
 
         try:
             with conexion.cursor() as cursor:
+
+                categoria = datos["categoria"].strip()
+
+                # Registrar la categoría si es nueva.
+                self.registrar_categoria(cursor, categoria)
+
                 cursor.execute("""
                     INSERT INTO productos
                     (nombre, descripcion, categoria, precio, imagen_url, disponible)
@@ -74,7 +89,7 @@ class ServicioProducto:
                 """, (
                     datos["nombre"],
                     datos.get("descripcion"),
-                    datos["categoria"],
+                    categoria,
                     datos["precio"],
                     datos.get("imagen_url"),
                     datos.get("disponible", True)
@@ -104,6 +119,13 @@ class ServicioProducto:
                 valores = []
 
                 for campo, valor in datos.items():
+
+                    if campo == "categoria":
+                        valor = valor.strip()
+
+                        # Registrar la categoría si es nueva.
+                        self.registrar_categoria(cursor, valor)
+
                     campos.append(f"{campo} = %s")
                     valores.append(valor)
 

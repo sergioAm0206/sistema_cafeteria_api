@@ -1,4 +1,5 @@
 
+import json
 import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, root_mean_squared_error
@@ -54,7 +55,6 @@ class ServicioMachineLearning:
     # Preparar los datos y completar los dias sin ventas.
     def preparar_datos(self, datos):
 
-        # Comprobar si existen registros.
         if datos.empty:
             return pd.DataFrame(columns=[
                 "fecha",
@@ -63,18 +63,14 @@ class ServicioMachineLearning:
                 "unidades_vendidas"
             ])
 
-        # Trabajar con una copia de los datos originales.
         datos = datos.copy()
 
-        # Convertir las fechas al formato de pandas.
         datos["fecha"] = pd.to_datetime(datos["fecha"])
 
-        # Obtener los productos registrados.
         productos = datos[
             ["id_producto", "nombre_producto"]
         ].drop_duplicates()
 
-        # Crear un calendario con todos los dias del historial.
         fechas = pd.date_range(
             start=datos["fecha"].min(),
             end=datos["fecha"].max(),
@@ -85,13 +81,11 @@ class ServicioMachineLearning:
             "fecha": fechas
         })
 
-        # Crear todas las combinaciones de productos y fechas.
         datos_completos = productos.merge(
             calendario,
             how="cross"
         )
 
-        # Incorporar las unidades vendidas.
         datos_completos = datos_completos.merge(
             datos[[
                 "fecha",
@@ -102,12 +96,10 @@ class ServicioMachineLearning:
             how="left"
         )
 
-        # Los dias sin ventas se representan con cero.
         datos_completos["unidades_vendidas"] = (
             datos_completos["unidades_vendidas"].fillna(0)
         )
 
-        # Ordenar los registros por fecha y producto.
         datos_completos = datos_completos.sort_values(
             by=["fecha", "id_producto"]
         ).reset_index(drop=True)
@@ -117,7 +109,6 @@ class ServicioMachineLearning:
     # Comprobar si existen suficientes datos para entrenar.
     def verificar_datos(self, datos):
 
-        # Comprobar si existen registros.
         if datos.empty:
             return {
                 "suficientes_datos": False,
@@ -125,13 +116,10 @@ class ServicioMachineLearning:
                 "mensaje": "No existen ventas registradas."
             }
 
-        # Obtener la cantidad de dias disponibles.
         dias_historial = datos["fecha"].nunique()
 
-        # Establecer el minimo de dias necesarios.
         minimo_dias = 56
 
-        # Comprobar si existe suficiente historial.
         if dias_historial < minimo_dias:
             return {
                 "suficientes_datos": False,
@@ -152,22 +140,17 @@ class ServicioMachineLearning:
     # Crear las caracteristicas que utilizara el modelo.
     def crear_caracteristicas(self, datos):
 
-        # Comprobar si existen registros.
         if datos.empty:
             return datos.copy()
 
-        # Trabajar con una copia de los datos.
         datos = datos.copy()
 
-        # Convertir las fechas al formato de pandas.
         datos["fecha"] = pd.to_datetime(datos["fecha"])
 
-        # Ordenar los registros por producto y fecha.
         datos = datos.sort_values(
             by=["id_producto", "fecha"]
         ).reset_index(drop=True)
 
-        # Obtener informacion del calendario.
         datos["dia_semana"] = datos["fecha"].dt.dayofweek
         datos["dia_mes"] = datos["fecha"].dt.day
         datos["mes"] = datos["fecha"].dt.month
@@ -176,13 +159,11 @@ class ServicioMachineLearning:
             datos["fecha"].dt.isocalendar().week.astype(int)
         )
 
-        # Obtener las ventas del dia anterior.
         datos["ventas_ayer"] = (
             datos.groupby("id_producto")["unidades_vendidas"]
             .shift(1)
         )
 
-        # Obtener las ventas de hace siete dias.
         datos["ventas_7_dias"] = (
             datos.groupby("id_producto")["unidades_vendidas"]
             .shift(7)
@@ -193,7 +174,6 @@ class ServicioMachineLearning:
     # Preparar los datos para entrenar y evaluar el modelo.
     def preparar_entrenamiento(self, datos):
 
-        # Comprobar si existen registros.
         if datos.empty:
             return {
                 "X_entrenamiento": pd.DataFrame(),
@@ -203,7 +183,6 @@ class ServicioMachineLearning:
                 "mensaje": "No existen datos para entrenar."
             }
 
-        # Comprobar si existe suficiente historial.
         verificacion = self.verificar_datos(datos)
 
         if not verificacion["suficientes_datos"]:
@@ -215,7 +194,6 @@ class ServicioMachineLearning:
                 "mensaje": verificacion["mensaje"]
             }
 
-        # Definir las caracteristicas del modelo.
         caracteristicas = [
             "id_producto",
             "dia_semana",
@@ -226,12 +204,10 @@ class ServicioMachineLearning:
             "ventas_7_dias"
         ]
 
-        # Eliminar registros que tengan valores incompletos.
         datos = datos.dropna(
             subset=caracteristicas + ["unidades_vendidas"]
         ).copy()
 
-        # Comprobar si existen suficientes registros.
         if len(datos) < 2:
             return {
                 "X_entrenamiento": pd.DataFrame(),
@@ -244,19 +220,15 @@ class ServicioMachineLearning:
                 )
             }
 
-        # Ordenar los registros cronologicamente.
         datos = datos.sort_values(
             by="fecha"
         ).reset_index(drop=True)
 
-        # Separar las caracteristicas y el valor a predecir.
         X = datos[caracteristicas]
         y = datos["unidades_vendidas"]
 
-        # Calcular el punto de separacion.
         punto_separacion = int(len(datos) * 0.8)
 
-        # Evitar conjuntos vacios.
         if punto_separacion == 0 or punto_separacion == len(datos):
             return {
                 "X_entrenamiento": pd.DataFrame(),
@@ -269,7 +241,6 @@ class ServicioMachineLearning:
                 )
             }
 
-        # Separar el 80% para entrenamiento y el 20% para prueba.
         X_entrenamiento = X.iloc[:punto_separacion]
         X_prueba = X.iloc[punto_separacion:]
 
@@ -287,23 +258,19 @@ class ServicioMachineLearning:
     # Entrenar el modelo de prediccion de ventas.
     def entrenar_modelo(self, datos):
 
-        # Preparar los conjuntos de entrenamiento y prueba.
         conjuntos = self.preparar_entrenamiento(datos)
 
-        # Comprobar si existen datos suficientes.
         if conjuntos["X_entrenamiento"].empty:
             return {
                 "modelo": None,
                 "mensaje": conjuntos["mensaje"]
             }
 
-        # Crear el modelo Random Forest.
         modelo = RandomForestRegressor(
             n_estimators=100,
             random_state=42
         )
 
-        # Entrenar el modelo.
         modelo.fit(
             conjuntos["X_entrenamiento"],
             conjuntos["y_entrenamiento"]
@@ -319,37 +286,30 @@ class ServicioMachineLearning:
     # Evaluar el rendimiento del modelo.
     def evaluar_modelo(self, resultado):
 
-        # Obtener el modelo entrenado.
         modelo = resultado.get("modelo")
 
-        # Comprobar si existe un modelo.
         if modelo is None:
             return {
                 "evaluacion_exitosa": False,
                 "mensaje": "No existe un modelo entrenado para evaluar."
             }
 
-        # Obtener los datos de prueba.
         X_prueba = resultado["X_prueba"]
         y_prueba = resultado["y_prueba"]
 
-        # Comprobar si existen datos de prueba.
         if X_prueba.empty or y_prueba.empty:
             return {
                 "evaluacion_exitosa": False,
                 "mensaje": "No existen datos de prueba para evaluar."
             }
 
-        # Generar las predicciones.
         predicciones = modelo.predict(X_prueba)
 
-        # Calcular el error absoluto medio.
         mae = mean_absolute_error(
             y_prueba,
             predicciones
         )
 
-        # Calcular la raiz del error cuadratico medio.
         rmse = root_mean_squared_error(
             y_prueba,
             predicciones
@@ -365,49 +325,39 @@ class ServicioMachineLearning:
     # Predecir las ventas del siguiente dia.
     def predecir_ventas(self, resultado, datos, id_producto):
 
-        # Obtener el modelo entrenado.
         modelo = resultado.get("modelo")
 
-        # Comprobar si existe un modelo.
         if modelo is None:
             return {
                 "prediccion_exitosa": False,
                 "mensaje": "No existe un modelo entrenado."
             }
 
-        # Comprobar si existen datos historicos.
         if datos.empty:
             return {
                 "prediccion_exitosa": False,
                 "mensaje": "No existen datos historicos para predecir."
             }
 
-        # Trabajar con una copia de los datos.
         datos = datos.copy()
 
-        # Convertir las fechas al formato de pandas.
         datos["fecha"] = pd.to_datetime(datos["fecha"])
 
-        # Obtener el historial del producto.
         historial = datos[
             datos["id_producto"] == id_producto
         ].sort_values("fecha")
 
-        # Comprobar si existe el producto.
         if historial.empty:
             return {
                 "prediccion_exitosa": False,
                 "mensaje": "El producto no tiene historial de ventas."
             }
 
-        # Obtener la ultima fecha registrada del producto.
         ultimo_registro = historial.iloc[-1]
         ultima_fecha = ultimo_registro["fecha"]
 
-        # La prediccion corresponde al siguiente dia.
         fecha_prediccion = ultima_fecha + pd.Timedelta(days=1)
 
-        # Obtener las ventas de hace siete dias.
         fecha_siete_dias = (
             fecha_prediccion - pd.Timedelta(days=7)
         )
@@ -416,7 +366,6 @@ class ServicioMachineLearning:
             historial["fecha"] == fecha_siete_dias
         ]
 
-        # Comprobar si existen los datos de hace siete dias.
         if registro_siete_dias.empty:
             return {
                 "prediccion_exitosa": False,
@@ -426,14 +375,12 @@ class ServicioMachineLearning:
                 )
             }
 
-        # Obtener las ventas anteriores.
         ventas_ayer = ultimo_registro["unidades_vendidas"]
 
         ventas_7_dias = (
             registro_siete_dias.iloc[0]["unidades_vendidas"]
         )
 
-        # Construir las caracteristicas de la fecha futura.
         caracteristicas = pd.DataFrame([{
             "id_producto": id_producto,
             "dia_semana": fecha_prediccion.dayofweek,
@@ -446,10 +393,8 @@ class ServicioMachineLearning:
             "ventas_7_dias": ventas_7_dias
         }])
 
-        # Generar la prediccion.
         prediccion = modelo.predict(caracteristicas)[0]
 
-        # Evitar cantidades negativas y redondear el resultado.
         unidades_predichas = max(0, round(float(prediccion)))
 
         return {
@@ -459,3 +404,99 @@ class ServicioMachineLearning:
             "unidades_predichas": unidades_predichas,
             "mensaje": "Prediccion de ventas generada correctamente."
         }
+
+    # Guardar las predicciones generadas en MySQL.
+    def guardar_predicciones(self, predicciones, evaluacion):
+
+        predicciones_validas = [
+            p for p in predicciones
+            if p.get("prediccion_exitosa")
+        ]
+
+        if not predicciones_validas:
+            return 0
+
+        conexion = self.conexion.conectar()
+
+        try:
+            with conexion.cursor() as cursor:
+
+                # Preparar las metricas del modelo.
+                metricas = None
+
+                if evaluacion.get("evaluacion_exitosa"):
+                    metricas = json.dumps({
+                        "mae": evaluacion.get("mae"),
+                        "rmse": evaluacion.get("rmse")
+                    })
+
+                # Ordenar las predicciones por unidades.
+                ordenadas = sorted(
+                    predicciones_validas,
+                    key=lambda p: p["unidades_predichas"],
+                    reverse=True
+                )
+
+                # Obtener las fechas que se van a guardar.
+                fechas = set(
+                    p["fecha_prediccion"]
+                    for p in ordenadas
+                )
+
+                # Eliminar predicciones anteriores del mismo tipo
+                # y de las fechas que se van a regenerar.
+                for fecha in fechas:
+
+                    cursor.execute("""
+                        DELETE FROM predicciones_ml
+                        WHERE tipo_prediccion = %s
+                        AND fecha_predicha = %s
+                    """, (
+                        "productos_mas_vendidos",
+                        fecha
+                    ))
+
+                # Insertar las nuevas predicciones.
+                for posicion, prediccion in enumerate(
+                    ordenadas,
+                    start=1
+                ):
+
+                    cursor.execute("""
+                        INSERT INTO predicciones_ml (
+                            tipo_prediccion,
+                            id_producto,
+                            fecha_predicha,
+                            cantidad_predicha,
+                            unidad_medida,
+                            posicion,
+                            nombre_modelo,
+                            version_modelo,
+                            metricas_modelo
+                        )
+                        VALUES (
+                            %s, %s, %s, %s, %s, %s, %s, %s, %s
+                        )
+                    """, (
+                        "productos_mas_vendidos",
+                        prediccion["id_producto"],
+                        prediccion["fecha_prediccion"],
+                        prediccion["unidades_predichas"],
+                        "unidades",
+                        posicion,
+                        "RandomForestRegressor",
+                        "1.0",
+                        metricas
+                    ))
+
+            # Confirmar los cambios.
+            conexion.commit()
+
+            return len(ordenadas)
+
+        except Exception:
+            conexion.rollback()
+            raise
+
+        finally:
+            conexion.close()

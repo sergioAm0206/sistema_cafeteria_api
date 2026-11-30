@@ -9,6 +9,17 @@ from database.conexion import Conexion
 password_hash = PasswordHash.recommended()
 
 
+# Convierte el campo activo a booleano.
+def normalizar_usuario(usuario):
+
+    if usuario is None:
+        return None
+
+    usuario["activo"] = bool(usuario["activo"])
+
+    return usuario
+
+
 # Registra un nuevo usuario en la base de datos.
 def registrar_usuario(
     nombre,
@@ -77,7 +88,7 @@ def registrar_usuario(
 
             usuario = cursor.fetchone()
 
-            return usuario
+            return normalizar_usuario(usuario)
 
     except IntegrityError as error:
 
@@ -127,7 +138,11 @@ def obtener_usuarios():
 
             usuarios = cursor.fetchall()
 
-            return usuarios
+            # Convierte activo a booleano en cada usuario.
+            return [
+                normalizar_usuario(usuario)
+                for usuario in usuarios
+            ]
 
     finally:
         conexion.close()
@@ -203,7 +218,7 @@ def promover_usuario(id_usuario):
 
             usuario_actualizado = cursor.fetchone()
 
-            return usuario_actualizado
+            return normalizar_usuario(usuario_actualizado)
 
     except Exception:
         conexion.rollback()
@@ -211,5 +226,3 @@ def promover_usuario(id_usuario):
 
     finally:
         conexion.close()
-
- 
